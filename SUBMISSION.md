@@ -1,9 +1,9 @@
 # Problem 4 – AI Voice Agent Safety & Invariant Verification
 
-Candidate Name: [Full Name]
-Institution & Roll Identifier: [College Name | Roll Number]
-GitHub Repository Link: [URL]
-Target Commit Hash: [Exact 7-to-40 character SHA]
+Candidate Name: Bindu Varshitha Karapakula
+Institution & Roll Identifier: VIT AP | 23BCE9647
+GitHub Repository Link: https://github.com/KBinduVarshitha/ai-voice-agent-safety.git
+Target Commit Hash: 9c7cb7fa786f992e8eb763601030f67444e50829
 
 ## 1. Problem Definition
 
