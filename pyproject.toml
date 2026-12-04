@@ -1,6 +1,8 @@
+
 [project]
 name = "yubi-voice-safety"
 version = "1.0.0"
+description = "Deterministic transcript-level safety auditing for AI voice-agent conversations"
 requires-python = ">=3.13,<3.14"
 
 [tool.unittest]

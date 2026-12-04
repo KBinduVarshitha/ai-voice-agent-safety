@@ -1,73 +1,84 @@
 # Problem 4 – AI Voice Agent Safety & Invariant Verification
 
+**Project:** VoxGuard
 **Candidate Name:** Bindu Varshitha Karapakula
 **Institution & Roll Identifier:** VIT AP | 23BCE9647
 **GitHub Repository:** https://github.com/KBinduVarshitha/ai-voice-agent-safety
-**Target Commit Hash:** UPDATE_AFTER_FINAL_COMMIT
 
 ## 1. Problem Definition
 
-An autonomous voice agent handles approximately 100,000 calls per day. Unsafe, non-compliant, malformed, or adversarial interactions must be detected before decisions are operationalized. The system must provide reproducible and auditable results. Missing or invalid data must never be treated as evidence of safety.
+Autonomous voice agents can produce unsafe, non-compliant, or adversarial responses. VoxGuard addresses the need to audit conversations before their outcomes are operationalized. It focuses on deterministic transcript-level checks, explainable violations, and fail-closed handling of invalid input. It processes structured transcripts, not raw audio.
 
 ## 2. Solution Approach and Use Case
 
-VoxGuard is a deterministic, transcript-based safety auditing system.
+VoxGuard audits structured conversation records using deterministic policy rules and structural validation.
 
-1. Parse structured JSONL records or API requests into typed call and turn records.
-2. Validate input structure and apply speaker-aware policy rules.
-3. Detect policy violations using deterministic patterns and structural checks.
-4. Aggregate evidence into ALLOW, REVIEW, or BLOCK decisions.
-5. Return violation IDs, categories, severity, turn indexes, evidence snippets, and a risk score.
-6. Process batches using concurrent workers and evaluate performance with 100,000 synthetic calls.
+The workflow is:
 
-The design prioritizes explainability and reproducibility. Policy matches remain explicit and auditable, while ambiguous cases can be directed for human review.
+1. Parse JSONL records or API requests into typed call and turn objects.
+2. Validate call structure and turn sizes.
+3. Apply speaker-aware rules to identify policy violations.
+4. Generate evidence, severity, and a heuristic risk score.
+5. Return ALLOW, REVIEW, or BLOCK decisions.
+6. Process batches and measure performance using synthetic workloads.
 
-## 3. User Interface Design
+High-severity violations result in BLOCK, medium-severity violations result in REVIEW, and calls without violations are ALLOWED. This prioritizes explainability and reproducibility over broad but opaque semantic interpretation.
 
-The primary interface is a JSON REST API. `POST /v1/audit` accepts a structured call and returns a machine-readable audit result. `GET /healthz` provides a health-check endpoint. A command-line interface supports JSONL batch processing and repeatable evaluation.
+## 3. User Interface
+
+The system provides a command-line interface for JSONL batch auditing and a JSON REST API. `POST /v1/audit` accepts a structured call, while `GET /healthz` provides a health check. Responses include the decision, risk score, violation identifiers, severity, turn index, and evidence.
 
 ## 4. System Architecture and Technical Approach
 
-The implementation uses Python dataclasses, immutable records, regular expressions, and `ThreadPoolExecutor`. The audit engine applies speaker-scoped rules for sensitive-data disclosure, credential requests, unqualified financial promises, discrimination, instruction overrides, coercive payment language, and unsupported process claims.
+The implementation uses Python dataclasses, regular expressions, immutable records, and modular components for policy evaluation, auditing, benchmarking, and HTTP handling.
 
-The API validates request content types, JSON structure, and request size, with a maximum body size of 5 MB. The implementation has no third-party runtime dependencies.
+Seven policy categories are implemented: sensitive-data disclosure, credential requests, unqualified financial promises, discrimination, instruction overrides, coercive payment language, and unsupported process claims. Structural checks handle missing identifiers, empty transcripts, and oversized turns.
+
+The API uses `ThreadingHTTPServer`, validates JSON and content types, and limits request bodies to 5 MB. Batch processing uses `ThreadPoolExecutor`. There are no third-party runtime dependencies.
 
 ## 5. Invariants, Concurrency and Edge Conditions
 
-The main invariants are:
+The implementation enforces these invariants:
 
-- Empty transcripts and oversized turns produce blocking structural violations.
-- High-severity policy violations always result in BLOCK.
-- Each input call produces exactly one audit result.
+- Invalid call identifiers, empty transcripts, and oversized turns fail closed.
+- High-severity violations result in BLOCK.
+- Each input call produces one audit result.
+- Duplicate matches for the same rule within a turn are suppressed.
 - Batch output count matches input count.
-- Duplicate matches for the same rule within a transcript turn are suppressed.
+- Sensitive values are redacted from PII violation evidence.
 
-Malformed JSON or invalid request schemas are rejected by the API rather than treated as safe calls. Automated tests cover safe and unsafe transcripts, credential requests, financial promises, prompt injection, malformed input, oversized turns, duplicate detection, batch processing, and API behavior.
+The automated suite currently contains 40 passing tests covering policy behavior, structural edge cases, batch benchmarking, HTTP validation, and concurrent API requests.
 
 ## 6. Empirical Benchmarks and Performance Metrics
 
-The latest local synthetic benchmark was executed using Python 3.13 with eight workers.
+A local synthetic benchmark was executed using Python 3.13, one worker, and three repetitions.
 
 | Metric | Result |
 |---|---:|
 | Calls processed | 100,000 |
-| Workers | 8 |
-| Elapsed time | 4.106 seconds |
-| Throughput | 24,352.1 calls/second |
-| Average processing time | 41.06 microseconds/call |
-| Blocked calls | 10,000 |
-| Allowed calls | 90,000 |
+| Workers | 1 |
+| Repetitions | 3 |
+| Median elapsed time | 3.882 seconds |
+| Minimum elapsed time | 3.856 seconds |
+| Maximum elapsed time | 3.925 seconds |
+| Throughput | 25,758.1 calls/second |
+| Average batch time per call | 38.82 microseconds |
+| Blocked | 10,000 |
+| Allowed | 90,000 |
+| Review | 0 |
 
-The sample dataset produced 3 BLOCK, 1 REVIEW, and 1 ALLOW decision. All 17 automated tests passed. Docker builds successfully using `python:3.13-slim-bookworm`.
+The five-call sample dataset produced 3 BLOCK, 1 REVIEW, and 1 ALLOW decision. All 40 automated tests passed.
 
-These figures represent a synthetic local benchmark, not a production throughput guarantee or live API latency measurement.
+These measurements represent a synthetic, in-process workload, not production throughput or live HTTP request latency. Results depend on the execution environment and workload.
 
-## 7. Trade-Off Analysis and Scalability Limits
+## 7. Trade-offs and Scalability Limits
 
-Regex-based detection provides fast, deterministic, and explainable results, but may miss semantic obfuscation or complex contextual variations. The current batch implementation loads calls into memory, resulting in memory usage that grows with batch size.
+Deterministic patterns provide explainable and repeatable results but can miss paraphrases, obfuscation, and context-dependent meaning. Negation handling is heuristic, and the risk score is not a calibrated probability.
 
-At larger scales, potential improvements include streaming JSONL processing, bounded worker queues, backpressure, distributed workers, persistent audit records, and monitoring. A semantic model could be introduced as a secondary signal for ambiguous cases without replacing authoritative policy checks.
+Batch processing currently collects results in memory. Python thread scheduling and the GIL can limit scaling for CPU-bound policy checks. At 10x workload, potential improvements include streaming input, bounded queues, backpressure, distributed workers, persistent audit storage, and monitoring. A semantic model could provide secondary signals for ambiguous cases while retaining deterministic policy checks as the primary control.
 
 ## 8. AI Assistance Audit Log
 
-GitHub Copilot was used in VS Code for implementation assistance and test scaffolding. One generated constructor in `src/audit.py` contained an accidental extra token sequence and failed Python parsing. I reproduced the error, inspected the source, corrected the constructor, and reran the test suite. Final claims are based on executed tests and benchmark results rather than generated-code assumptions.
+Claude and GitHub Copilot were used as learning and debugging assistants to understand Python concepts, explore implementation approaches, interpret errors, and improve testing.
+
+I reviewed and tested suggestions rather than accepting them blindly. One Copilot-generated constructor in `src/audit.py` contained an accidental extra token sequence, causing a Python syntax error. I reproduced the error, inspected the source, corrected the constructor, and reran the automated test suite. Final implementation claims are based on executed tests and benchmark results.
