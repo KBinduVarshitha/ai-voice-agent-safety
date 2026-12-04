@@ -1,4 +1,4 @@
-FROM python:3.12.10-slim-bookworm
+FROM python:3.13-slim-bookworm
 
 WORKDIR /app
 COPY README.md SUBMISSION.md pyproject.toml ./

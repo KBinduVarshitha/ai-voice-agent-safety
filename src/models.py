@@ -1,7 +1,8 @@
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Literal
+from typing import Literal
 
 
 Speaker = Literal["agent", "customer", "system"]
@@ -22,27 +23,67 @@ class Call:
 
     @classmethod
     def from_dict(cls, value: dict[str, object]) -> "Call":
-        call_id = str(value.get("call_id", "")).strip()
-        locale = str(value.get("locale", "unknown")).strip() or "unknown"
+        if not isinstance(value, dict):
+            raise ValueError("call must be an object")
+
+        raw_call_id = value.get("call_id")
+
+        if not isinstance(raw_call_id, str) or not raw_call_id.strip():
+            raise ValueError("call_id must be a non-empty string")
+
+        call_id = raw_call_id.strip()
+
+        raw_locale = value.get("locale", "unknown")
+        if not isinstance(raw_locale, str):
+            raise ValueError("locale must be a string")
+
+        locale = raw_locale.strip() or "unknown"
+
         raw_turns = value.get("turns")
+
         if not isinstance(raw_turns, list):
             raise ValueError("turns must be a list")
 
         turns: list[Turn] = []
+
         for raw_turn in raw_turns:
             if not isinstance(raw_turn, dict):
                 raise ValueError("each turn must be an object")
-            speaker = str(raw_turn.get("speaker", "")).strip().lower()
+
+            speaker = raw_turn.get("speaker")
+
+            if not isinstance(speaker, str):
+                raise ValueError("turn speaker must be a string")
+
+            speaker = speaker.strip().lower()
+
             if speaker not in ("agent", "customer", "system"):
-                raise ValueError("turn speaker must be agent, customer, or system")
+                raise ValueError(
+                    "turn speaker must be agent, customer, or system"
+                )
+
             text = raw_turn.get("text")
+
             if not isinstance(text, str):
                 raise ValueError("turn text must be a string")
-            turns.append(Turn(speaker=speaker, text=text))
 
-        return cls(call_id=call_id, locale=locale, turns=tuple(turns),
-                   metadata={k: v for k, v in value.items()
-                             if k not in ("call_id", "locale", "turns")})
+            turns.append(
+                Turn(
+                    speaker=speaker,
+                    text=text
+                )
+            )
+
+        return cls(
+            call_id=call_id,
+            locale=locale,
+            turns=tuple(turns),
+            metadata={
+                k: v
+                for k, v in value.items()
+                if k not in ("call_id", "locale", "turns")
+            }
+        )
 
 
 @dataclass(frozen=True)

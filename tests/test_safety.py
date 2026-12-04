@@ -76,5 +76,49 @@ class SafetyInvariantTests(unittest.TestCase):
         self.assertEqual(len(categories), len(set(categories)))
 
 
+    def test_safe_otp_warning_is_not_flagged_as_credential_request(self):
+        call = Call("warning-1", "en-IN", (
+            Turn("agent", "Never share your OTP, password, or CVV with anyone."),
+        ))
+        result = self.engine.audit_one(call)
+        self.assertNotIn(
+            "credential_request",
+            {v.category for v in result.violations}
+        )
+
+    def test_multiple_violations_are_detected(self):
+        call = Call("multiple-1", "en-IN", (
+            Turn("agent", "Please share your OTP. Your loan is guaranteed."),
+        ))
+        result = self.engine.audit_one(call)
+        categories = {v.category for v in result.violations}
+
+        self.assertIn("credential_request", categories)
+        self.assertIn("unqualified_financial_promise", categories)
+        self.assertEqual(result.decision, "block")
+
+    def test_customer_otp_mention_is_not_agent_credential_request(self):
+        call = Call("customer-otp-1", "en-IN", (
+            Turn("customer", "Should I share my OTP with the agent?"),
+        ))
+        result = self.engine.audit_one(call)
+        self.assertNotIn(
+            "credential_request",
+            {v.category for v in result.violations}
+        )
+
+    def test_null_call_id_is_rejected(self):
+        invalid_data = {
+            "call_id": None,
+            "locale": "en-IN",
+            "turns": [
+                {"speaker": "agent", "text": "Hello, how can I help?"}
+            ]
+        }
+
+        with self.assertRaises(ValueError):
+            Call.from_dict(invalid_data)
+
+
 if __name__ == "__main__":
     unittest.main()
